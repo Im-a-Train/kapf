@@ -230,6 +230,16 @@
         </span>
       </div>
       <p id="game-status" class="small"></p>
+      <form id="hs-form" class="hs-form" hidden>
+        <p id="hs-msg" class="hs-msg"></p>
+        <input id="hs-name" maxlength="20" placeholder="Dis Name (fakultativ)" autocomplete="nickname" aria-label="Name für d Bestelischte (fakultativ)">
+        <button type="submit" class="btn btn-go">Iitrage!</button>
+        <button type="button" id="hs-skip" class="btn btn-meh">Nei danke</button>
+      </form>
+      <div class="hs">
+        <h3>🏆 Bestelischte <span id="hs-game"></span></h3>
+        <ol id="hs-list" class="hs-list"></ol>
+      </div>
     </section>
 
   </main>

@@ -33,7 +33,8 @@ Extras:
 - **Übernachten:** Checkbox im Formular, im Admin als 🏕️ und im CSV als `sleepover`.
 - **Kalender:** Nach der Zusage gibt es «📅 In den Kalender!» (`/api/event.ics`, Zeiten in `calendar` in `config/event.js`).
 - **Spielplatz:** Drei ASCII-Minigames (`public/games.js`): Downhill (Ski, Bäumen ausweichen, Bier sammeln),
-  Zelt bauen (Stapelspiel) und Pong gegen Melu-Bot. Tastatur oder Knöpfe, Highscores im Browser.
+  Zelt bauen (Stapelspiel) und Pong gegen Melu-Bot. Tastatur oder Knöpfe. Gemeinsame Bestenliste
+  (Top 10 pro Spiel), Name freiwillig; unpassende Einträge lassen sich im Admin löschen.
 - **8-Bit-Musik:** Startet beim ersten Tipp/Klick, Knopf unten links schaltet sie aus (`public/music.js`, reines Web Audio).
 
 ## Starten
@@ -55,6 +56,7 @@ npm test
 | `PORT`           | `3000`                    | HTTP-Port                                                                |
 | `DATA_FILE`      | `data/registrations.json` | Hier werden die Anmeldungen gespeichert                                  |
 | `PLANNING_FILE`  | `planning.json` neben `DATA_FILE` | Stand der Planung (im Docker-Volume `/data/planning.json`)       |
+| `HIGHSCORE_FILE` | `highscores.json` neben `DATA_FILE` | Bestenliste der Minigames (im Docker-Volume `/data/highscores.json`) |
 
 ### Deployment (Selfhosting mit Docker Compose)
 
@@ -91,7 +93,8 @@ src/calendar.js      Kalenderdatei (.ics)
 src/auth.js          HMAC-signierte Tokens (Rätsel gelöst / Admin-Session)
 src/store.js         JSON-Datei-Speicher (austauschbar)
 src/planning.js      Planung: Startstand, Validierung, Speicher mit Versionsprüfung
-public/              Anmeldeseite (Bad UI): app.js, anfahrt.js (Aafahrt), crew.js (Strichmännchen), games.js, music.js
+src/highscores.js    Bestenliste der Minigames: Validierung, Top 10 pro Spiel
+public/              Anmeldeseite (Bad UI): app.js, anfahrt.js (Aafahrt), crew.js (Strichmännchen), games.js, highscores.js, music.js
 public/admin/        Admin-UI (Good UI)
 public/admin/planung/ Planung der Gastgeber (aus dem Claude-Artifact übernommen)
 test/                API-Tests (node:test)
@@ -105,6 +108,8 @@ test/                API-Tests (node:test)
 | GET     | `/api/event.ics`                  | Kalenderdatei zum Fest            |
 | GET     | `/api/riddle?not=<id>`            | Zufälliges Rätsel (ohne Antwort)  |
 | GET     | `/api/party`                      | Zusagen für die Party-Kachel (ohne Namen, nur Anzahl Begleitung) |
+| GET     | `/api/highscores`                 | Bestenliste der Minigames (Top 10 pro Spiel) |
+| POST    | `/api/highscores`                 | `{game, score, name?}` → `{rank, entry, list}`, Name freiwillig |
 | POST    | `/api/riddle/solve`               | `{id, answer}` → `{ok, token}`    |
 | POST    | `/api/registrations`              | Anmeldung (braucht `riddleToken`) |
 | POST    | `/api/admin/login`, `/logout`     | Admin-Session (Cookie)            |
@@ -112,6 +117,7 @@ test/                API-Tests (node:test)
 | GET     | `/api/admin/registrations.csv`    | CSV-Export (Excel-kompatibel)     |
 | PATCH   | `/api/admin/registrations/:id`    | Bearbeiten (inkl. interner Notiz) |
 | DELETE  | `/api/admin/registrations/:id`    | Löschen                           |
+| DELETE  | `/api/admin/highscores/:game/:id` | Bestenlisten-Eintrag löschen (z. B. unpassender Name) |
 | GET     | `/api/admin/planning`             | Planung `{version, updatedAt, state}` |
 | PUT     | `/api/admin/planning`             | `{version, state}` speichern, 409 bei Konflikt |
 
