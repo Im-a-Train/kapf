@@ -1,6 +1,9 @@
 // Minigames in ASCII-Art: Downhill, Zelt bauen, Pong.
 // Alles wird als Text in ein <pre> gezeichnet. Steuerung per Tastatur oder mit den Knöpfen
-// unter dem Bildschirm (Handy). Highscores merkt sich der Browser (localStorage).
+// unter dem Bildschirm (Handy). Den eigenen Rekord merkt sich der Browser (localStorage),
+// die gemeinsame Bestenliste liegt auf dem Server (highscores.js).
+import { offer, showGame } from './highscores.js';
+
 const $ = (sel) => document.querySelector(sel);
 const screen = $('#game-screen');
 const status = $('#game-status');
@@ -11,6 +14,11 @@ const best = {
   get: (k) => { try { return Number(localStorage.getItem(`kapf-best-${k}`)) || 0; } catch { return 0; } },
   set: (k, v) => { try { localStorage.setItem(`kapf-best-${k}`, String(v)); } catch {} },
 };
+// Ende eines Spiels: eigener Rekord im Browser, und wenn es reicht, ab in die Bestenliste
+function record(id, score) {
+  if (score > best.get(id)) best.set(id, score);
+  offer(id, score);
+}
 const sfx = (type) => dispatchEvent(new CustomEvent('kapf:sfx', { detail: type }));
 const rnd = (n) => Math.floor(Math.random() * n);
 
@@ -129,7 +137,7 @@ const downhill = {
     } else if ('^Ao'.includes(cell)) {
       this.state = 'over';
       const score = this.score();
-      if (score > best.get(this.id)) best.set(this.id, score);
+      record(this.id, score);
       sfx('crash');
     }
   },
@@ -211,7 +219,7 @@ const tent = {
     if (w <= 3 || this.layers.length >= 10) {
       this.state = 'won';
       const score = this.score();
-      if (score > best.get(this.id)) best.set(this.id, score);
+      record(this.id, score);
       sfx('win');
       return;
     }
@@ -318,7 +326,7 @@ const pong = {
       if (who === this.me) {
         // Bester Sieg = grösster Abstand zu Melu
         const margin = 5 - this.bot.score;
-        if (margin > best.get(this.id)) best.set(this.id, margin);
+        record(this.id, margin);
         sfx('win');
       }
       return;
@@ -360,6 +368,7 @@ function select(id) {
   for (const t of document.querySelectorAll('.game-tab')) t.setAttribute('aria-selected', String(t.dataset.game === id));
   for (const b of document.querySelectorAll('.game-ctl [data-key]')) b.hidden = !game.keys.includes(b.dataset.key) && b.dataset.key !== 'action';
   status.textContent = game.help;
+  showGame(id);
   frame(game.draw());
 }
 for (const t of document.querySelectorAll('.game-tab')) t.addEventListener('click', () => select(t.dataset.game));

@@ -7,6 +7,7 @@ import { createAuth } from './auth.js';
 import { createRiddles } from './riddles.js';
 import { eventForInvite, toCsv, validateRegistration } from './registration.js';
 import { toIcs } from './calendar.js';
+import { validateScore } from './highscores.js';
 
 const PUBLIC_DIR = resolve(fileURLToPath(new URL('../public', import.meta.url)));
 const MIME = {
@@ -20,7 +21,7 @@ const MIME = {
   '.gif': 'image/gif',
 };
 
-export function createApp({ event, riddles, store, planning, secret, adminPassword }) {
+export function createApp({ event, riddles, store, planning, highscores, secret, adminPassword }) {
   const auth = createAuth({ secret, adminPassword });
   const riddleSet = createRiddles(riddles);
   const routes = [];
@@ -82,6 +83,30 @@ export function createApp({ event, riddles, store, planning, secret, adminPasswo
       .map((r) => ({ plus: r.companions || 0, parts: r.parts ?? [] }));
     return json(res, 200, { hosts: event.hosts, guests });
   });
+
+  // --- Bestenliste der Minigames --------------------------------------------
+  if (highscores) {
+    route('GET', '/api/highscores', async ({ res }) => json(res, 200, await highscores.list()));
+
+    // Pro Gerät höchstens ein Eintrag alle paar Sekunden, damit niemand die Liste vollspammt.
+    const lastPost = new Map();
+    route('POST', '/api/highscores', async ({ req, res }) => {
+      const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim();
+      const now = Date.now();
+      if (now - (lastPost.get(ip) ?? 0) < 3000) return json(res, 429, { error: 'Nid so schnäll!' });
+      const { data, error } = validateScore(await body(req));
+      if (error) return json(res, 400, { error });
+      lastPost.set(ip, now);
+      if (lastPost.size > 5000) lastPost.clear();
+      const { entry, rank } = await highscores.add(data);
+      return json(res, rank ? 201 : 200, { rank, entry, list: (await highscores.list())[data.game] });
+    });
+
+    route('DELETE', '/api/admin/highscores/:game/:id', requireAdmin(async ({ res, params }) => {
+      if (!(await highscores.remove(params.game, params.id))) return json(res, 404, { error: 'Nicht gefunden' });
+      return json(res, 200, { ok: true });
+    }));
+  }
 
   // --- Admin ------------------------------------------------------------
   route('POST', '/api/admin/login', async ({ req, res }) => {

@@ -7,13 +7,14 @@ import { join } from 'node:path';
 import { createApp } from '../src/app.js';
 import { createJsonStore } from '../src/store.js';
 import { createPlanningStore } from '../src/planning.js';
+import { createHighscoreStore } from '../src/highscores.js';
 import { event, riddles } from '../config/event.js';
 
 let server, base, dir;
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'kapf-'));
-  server = createApp({ event, riddles, store: createJsonStore(join(dir, 'r.json')), planning: createPlanningStore(join(dir, 'p.json')), adminPassword: 'geheim' });
+  server = createApp({ event, riddles, store: createJsonStore(join(dir, 'r.json')), planning: createPlanningStore(join(dir, 'p.json')), highscores: createHighscoreStore(join(dir, 'h.json')), adminPassword: 'geheim' });
   await new Promise((r) => server.listen(0, r));
   base = `http://localhost:${server.address().port}`;
 });
@@ -22,10 +23,10 @@ after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const call = async (path, { method = 'GET', body, cookie } = {}) => {
+const call = async (path, { method = 'GET', body, cookie, ip } = {}) => {
   const res = await fetch(base + path, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...(ip ? { 'X-Forwarded-For': ip } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, data: await res.json().catch(() => null), res };
@@ -219,4 +220,52 @@ test('Zwei Einladungen: /brunch für Familien, / für das Fest', async () => {
   const edited = await call(`/api/admin/registrations/${g.id}`, { method: 'PATCH', cookie, body: { note: 'bringt Zopf' } });
   assert.equal(edited.status, 200);
   assert.equal(edited.data.companions, 7);
+});
+
+test('Bestenliste: Name freiwillig, Top 10, plausibel, Admin kann löschen', async () => {
+  const empty = await call('/api/highscores');
+  assert.deepEqual(empty.data, { downhill: [], tent: [], pong: [] });
+
+  let n = 0;
+  const post = (body) => call('/api/highscores', { method: 'POST', body, ip: `10.0.0.${++n}` });
+
+  assert.equal((await post({ game: 'tetris', score: 5 })).status, 400);
+  assert.equal((await post({ game: 'pong', score: 6 })).status, 400, 'mehr als 5:0 geht nicht');
+  assert.equal((await post({ game: 'downhill', score: 1.5 })).status, 400);
+  assert.equal((await post({ game: 'downhill', score: -3 })).status, 400);
+
+  const anon = await post({ game: 'downhill', score: 120 });
+  assert.equal(anon.status, 201);
+  assert.equal(anon.data.rank, 1);
+  assert.equal(anon.data.entry.name, '', 'ohne Name = anonym');
+
+  const named = await post({ game: 'downhill', score: 300, name: '  Röbu\n der   Schnelle mit sehr langem Namen ' });
+  assert.equal(named.data.rank, 1);
+  assert.equal(named.data.entry.name, 'Röbu der Schnelle mi');
+  assert.deepEqual(named.data.list.map((e) => e.score), [300, 120]);
+
+  for (let i = 0; i < 9; i++) await post({ game: 'downhill', score: 200 + i });
+  const list = (await call('/api/highscores')).data.downhill;
+  assert.equal(list.length, 10);
+  assert.ok(!list.some((e) => e.score === 120), 'der Letzte fliegt raus');
+
+  const tooLow = await post({ game: 'downhill', score: 50, name: 'Pech' });
+  assert.equal(tooLow.status, 200);
+  assert.equal(tooLow.data.rank, null);
+
+  // Gleichstand: wer zuerst da war, bleibt vorne
+  await post({ game: 'pong', score: 3, name: 'Erst' });
+  const tie = await post({ game: 'pong', score: 3, name: 'Zweit' });
+  assert.equal(tie.data.rank, 2);
+
+  // Spam-Schutz pro Gerät
+  assert.equal((await call('/api/highscores', { method: 'POST', body: { game: 'tent', score: 10 }, ip: '10.9.9.9' })).status, 201);
+  assert.equal((await call('/api/highscores', { method: 'POST', body: { game: 'tent', score: 20 }, ip: '10.9.9.9' })).status, 429);
+
+  const id = named.data.entry.id;
+  assert.equal((await call(`/api/admin/highscores/downhill/${id}`, { method: 'DELETE' })).status, 401);
+  const login = await call('/api/admin/login', { method: 'POST', body: { password: 'geheim' } });
+  const cookie = login.res.headers.get('set-cookie').split(';')[0];
+  assert.equal((await call(`/api/admin/highscores/downhill/${id}`, { method: 'DELETE', cookie })).status, 200);
+  assert.ok(!(await call('/api/highscores')).data.downhill.some((e) => e.id === id));
 });

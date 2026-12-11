@@ -32,6 +32,7 @@ async function load() {
   $('#logout').hidden = false;
   $('#planning-link').hidden = false;
   render();
+  loadHighscores();
 }
 
 function render() {
@@ -75,6 +76,24 @@ function render() {
       el('button', { class: 'small danger', onclick: () => remove(r) }, 'Löschen')),
   )));
   $('#empty').hidden = list.length > 0;
+}
+
+// ---------- Bestenliste ----------
+const GAME_TITLES = { downhill: '⛷️ Downhill (m)', tent: '⛺ Zelt bauen (Pkt)', pong: '🏓 Pong (Abstand)' };
+async function loadHighscores() {
+  const { ok, data } = await api('/api/highscores');
+  if (!ok) return;
+  $('#highscores').replaceChildren(...Object.entries(data).map(([game, list]) => el('div', {},
+    el('h3', {}, GAME_TITLES[game] ?? game),
+    list.length ? el('ol', {}, ...list.map((e) => el('li', {},
+      el('span', { class: e.name ? '' : 'muted' }, e.name || 'Anonym'), ' ', el('strong', {}, e.score), ' ',
+      el('button', { class: 'small danger', onclick: () => removeScore(game, e) }, 'Löschen'))))
+      : el('p', { class: 'muted' }, 'Noch keine Einträge.'))));
+}
+async function removeScore(game, e) {
+  if (!confirm(`Eintrag «${e.name || 'Anonym'}» (${e.score}) löschen?`)) return;
+  await api(`/api/admin/highscores/${game}/${e.id}`, 'DELETE');
+  loadHighscores();
 }
 
 function el(tag, attrs, ...children) {

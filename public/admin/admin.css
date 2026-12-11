@@ -44,3 +44,8 @@ dialog label { display: block; margin-bottom: 10px; font-weight: 600; font-size:
 dialog label > * { margin-top: 3px; font-weight: normal; font-size: 15px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .badge.invite-brunch { background: #fde9b8; } .badge.invite-fest { background: #e3d7fb; }
+
+/* Bestenliste */
+.hs-admin { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.hs-admin h3 { margin: 0 0 6px; }
+.hs-admin li { margin: 4px 0; }
